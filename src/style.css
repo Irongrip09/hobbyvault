@@ -1,0 +1,45 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    @apply bg-ink text-cream font-sans;
+  }
+  body {
+    @apply min-h-screen antialiased;
+  }
+}
+
+@layer components {
+  .card {
+    @apply bg-surface border border-line rounded-xl p-4;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 bg-surface2 border border-line rounded-lg px-3 py-2 text-sm text-cream hover:border-gold transition-colors cursor-pointer select-none;
+  }
+  .btn-primary {
+    @apply bg-gold text-ink font-semibold border-gold hover:bg-golddark hover:border-golddark;
+  }
+  .btn-danger {
+    @apply text-danger hover:border-danger;
+  }
+  .icon-btn {
+    @apply inline-flex items-center justify-center bg-surface2 border border-line rounded-lg p-2 text-cream hover:border-gold transition-colors cursor-pointer;
+  }
+  .input {
+    @apply w-full bg-ink border border-line rounded-lg px-3 py-2 text-sm text-cream placeholder:text-muted focus:outline-none focus:border-gold;
+  }
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-full bg-surface2 border border-line px-2.5 py-0.5 text-xs whitespace-nowrap;
+  }
+  .chip-owned {
+    @apply border-ok/60 text-cream;
+  }
+  .chip-missing {
+    @apply border-gold/70 text-gold;
+  }
+  .swatch {
+    @apply inline-block w-4 h-4 rounded-full border border-black/40 shrink-0;
+  }
+}
