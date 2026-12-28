@@ -27,52 +27,17 @@ The repo ships `.github/workflows/pages.yml`, so pushing to `main` builds and de
 
 If you enable sync (below), add that URL to the Supabase auth redirect allow-list.
 
-## Sync between phone and PC (Supabase, optional)
+## Sync between phone and PC (private GitHub repo, no login)
 
-Local Dexie/IndexedDB is always the source of truth for the UI. Sync is opt-in:
+Local Dexie/IndexedDB is always the source of truth for the UI. Sync is opt-in and needs **no account**:
 
-1. Create a free project at [supabase.com](https://supabase.com) → Project Settings → API → copy **URL** and **anon public key**.
-2. Copy `.env.example` to `.env` and fill in `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY`. Rebuild/redeploy (put them in GitHub Actions secrets `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` for Pages).
-3. Enable **Email** auth (Authentication → Providers) and add your Pages URL to **Authentication → URL Configuration → Redirect URLs**.
-4. Run this SQL in the Supabase SQL editor (schema for step 8):
+1. Create a **private** repo (e.g. `hobbyvault-data`) — private repos work fine with the API; only GitHub *Pages* requires public.
+2. Create a fine-grained personal access token scoped to **that one repo only**, permission **Contents: read/write** (GitHub → Settings → Developer settings → Personal access tokens → Fine-grained).
+3. On **each device** (phone + PC), open the app → **Settings** → fill in owner, repo, branch (`main`), file path (`hobbyvault-data.json`) and the token → **Save sync settings** → **Sync now**.
 
-```sql
-create table if not exists public.paints (
-  id text primary key,
-  user_id uuid not null default auth.uid(),
-  name text not null,
-  hex text not null default '',
-  type text not null default '',
-  count integer not null default 1,
-  notes text not null default '',
-  date_added timestamptz not null,
-  updated_at timestamptz not null
-);
-create table if not exists public.armies (
-  id text primary key,
-  user_id uuid not null default auth.uid(),
-  name text not null,
-  faction text not null default '',
-  units jsonb not null default '[]',
-  paint_names jsonb not null default '[]',
-  updated_at timestamptz not null
-);
-create table if not exists public.settings (
-  key text not null,
-  user_id uuid not null default auth.uid(),
-  value text not null default '',
-  updated_at timestamptz not null,
-  primary key (user_id, key)
-);
-alter table public.paints enable row level security;
-alter table public.armies enable row level security;
-alter table public.settings enable row level security;
-create policy "own rows" on public.paints for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "own rows" on public.armies for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-create policy "own rows" on public.settings for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
-```
+How it works (`src/sync/`): the whole state (paints, armies, deletion tombstones) is stored as one `data.json` in the private repo. Every local change schedules a debounced sync; **Sync now** merges local ↔ remote with **last-write-wins per record via `updatedAt`**, then pushes the merged state. The header badge shows `Local only / Pending sync / Synced / Offline / Sync error`.
 
-5. Sync design (`src/sync/`): every write is enqueued into the local `syncQueue` table; **Sync now** pushes the queue to Supabase and pulls remote rows newer than the last pull, **last-write-wins per record via `updated_at`**. The header icon shows `Local only / Pending sync / Synced / Offline / Sync error`. Without `.env` the app runs local-only (current state — the wiring is stubbed with TODOs in `src/sync/sync.ts` and `supabase.ts`).
+**Privacy:** the token is entered at runtime and stored only in each browser's `localStorage` — it is never written into the repo, the `data.json` payload, or the deployed JS bundle (verify with DevTools → Sources if paranoid). The public app repo contains only code; your data lives solely in the private repo. A stranger opening the app URL gets their own empty local database and cannot see or change your data.
 
 ## Project layout
 

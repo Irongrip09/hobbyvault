@@ -1,11 +1,11 @@
 import { uid } from '../lib/uid';
 import { db, migrateFromLocalStorage } from './db';
-import type { Army, InventoryPaint, SyncQueueItem } from '../types';
+import type { Army, InventoryPaint, SyncQueueItem, Tombstone } from '../types';
 
 /**
  * Single storage module — every data access in the app goes through here.
- * Backed by Dexie/IndexedDB (step 6); the sync layer (step 8) enqueues into
- * syncQueue here and pushes/patches records without the views changing.
+ * Backed by Dexie/IndexedDB (step 6); the sync layer (step 8) sits on top
+ * via onStoreChange() and never needs the views to change.
  */
 
 let migrated = false;
@@ -16,8 +16,21 @@ async function ready(): Promise<void> {
   }
 }
 
+let changeListener: (() => void) | null = null;
+/** Register a callback fired after every mutation (used by the sync layer). */
+export function onStoreChange(cb: () => void): void {
+  changeListener = cb;
+}
+function notify(): void {
+  changeListener?.();
+}
+
 async function enqueue(table: SyncQueueItem['table'], recordId: string, op: SyncQueueItem['op']): Promise<void> {
   await db.syncQueue.put({ id: uid(), table, recordId, op, at: new Date().toISOString() });
+}
+
+async function tombstone(table: 'paints' | 'armies', id: string): Promise<void> {
+  await db.tombstones.put({ key: `${table}:${id}`, table, id, at: new Date().toISOString() });
 }
 
 /* ---------- paints (inventory) ---------- */
@@ -30,11 +43,14 @@ export async function putPaint(p: InventoryPaint): Promise<void> {
   await ready();
   await db.paints.put(p);
   await enqueue('paints', p.id, 'upsert');
+  notify();
 }
 export async function deletePaint(id: string): Promise<void> {
   await ready();
   await db.paints.delete(id);
+  await tombstone('paints', id);
   await enqueue('paints', id, 'delete');
+  notify();
 }
 
 /* ---------- armies ---------- */
@@ -47,14 +63,17 @@ export async function putArmy(a: Army): Promise<void> {
   await ready();
   await db.armies.put(a);
   await enqueue('armies', a.id, 'upsert');
+  notify();
 }
 export async function deleteArmy(id: string): Promise<void> {
   await ready();
   await db.armies.delete(id);
+  await tombstone('armies', id);
   await enqueue('armies', id, 'delete');
+  notify();
 }
 
-/* ---------- settings & sync queue ---------- */
+/* ---------- settings, sync queue, tombstones ---------- */
 
 export async function getSetting(key: string): Promise<string | undefined> {
   await ready();
@@ -70,4 +89,8 @@ export async function pendingSync(): Promise<SyncQueueItem[]> {
 }
 export async function clearSyncQueue(ids: string[]): Promise<void> {
   await db.syncQueue.bulkDelete(ids);
+}
+export async function listTombstones(): Promise<Tombstone[]> {
+  await ready();
+  return db.tombstones.toArray();
 }

@@ -49,3 +49,20 @@ export interface SyncQueueItem {
   op: SyncOp;
   at: string; // ISO
 }
+
+/** A deletion marker, so deletes propagate between devices. */
+export interface Tombstone {
+  key: string; // `${table}:${id}`
+  table: 'paints' | 'armies';
+  id: string;
+  at: string; // ISO
+}
+
+/** The whole sync payload stored as data.json in the private repo. */
+export interface SyncPayload {
+  version: number;
+  savedAt: string;
+  paints: InventoryPaint[];
+  armies: Army[];
+  tombstones: Tombstone[];
+}

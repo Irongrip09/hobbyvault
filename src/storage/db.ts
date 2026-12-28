@@ -1,5 +1,5 @@
 import Dexie, { type Table } from 'dexie';
-import type { Army, InventoryPaint, SyncQueueItem } from '../types';
+import type { Army, InventoryPaint, SyncQueueItem, Tombstone } from '../types';
 
 /**
  * Dexie/IndexedDB schema (step 6). All data access goes through store.ts,
@@ -10,6 +10,7 @@ export class HobbyVaultDB extends Dexie {
   armies!: Table<Army, string>;
   settings!: Table<{ key: string; value: string }, string>;
   syncQueue!: Table<SyncQueueItem, string>;
+  tombstones!: Table<Tombstone, string>;
 
   constructor() {
     super('hobbyvault');
@@ -18,6 +19,9 @@ export class HobbyVaultDB extends Dexie {
       armies: 'id',
       settings: 'key',
       syncQueue: 'id',
+    });
+    this.version(2).stores({
+      tombstones: 'key',
     });
   }
 }

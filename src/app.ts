@@ -3,6 +3,7 @@ import { bottomNavHtml, sidebarHtml } from './components/nav';
 import { renderIcons } from './lib/icons';
 import { onRouteChange, parseRoute } from './lib/router';
 import { currentSyncStatus } from './sync/status';
+import { initSync, SYNC_STATUS_EVENT } from './sync/sync';
 import { mountArmiesView } from './views/armiesView';
 import { mountPaintsView } from './views/paintsView';
 import { mountSettingsView } from './views/settingsView';
@@ -30,4 +31,13 @@ async function render(): Promise<void> {
 export function startApp(): void {
   void render();
   onRouteChange(() => void render());
+  void initSync();
+  // refresh just the header badge when sync status changes
+  window.addEventListener(SYNC_STATUS_EVENT, () => {
+    const header = document.querySelector('header');
+    if (header) {
+      header.outerHTML = headerHtml(currentSyncStatus());
+      renderIcons();
+    }
+  });
 }
