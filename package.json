@@ -17,6 +17,7 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
+    "dexie": "^4.4.7",
     "lucide": "^1.96.0"
   }
 }

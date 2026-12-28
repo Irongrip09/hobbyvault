@@ -1,98 +1,73 @@
+import { uid } from '../lib/uid';
+import { db, migrateFromLocalStorage } from './db';
 import type { Army, InventoryPaint, SyncQueueItem } from '../types';
 
 /**
- * Single storage module — all data access goes through here so the sync
- * layer (step 8) and the Dexie/IndexedDB swap (step 6) sit on top without
- * the feature views changing.
- *
- * NOTE(step 6): backed by localStorage for now; swap internals to Dexie.
+ * Single storage module — every data access in the app goes through here.
+ * Backed by Dexie/IndexedDB (step 6); the sync layer (step 8) enqueues into
+ * syncQueue here and pushes/patches records without the views changing.
  */
 
-const LS_KEY = 'hobbyvault-v1';
-
-interface LocalState {
-  paints: InventoryPaint[];
-  armies: Army[];
-  settings: Record<string, string>;
-  syncQueue: SyncQueueItem[];
-}
-
-function emptyState(): LocalState {
-  return { paints: [], armies: [], settings: {}, syncQueue: [] };
-}
-
-function load(): LocalState {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    if (raw) {
-      const s = JSON.parse(raw) as Partial<LocalState>;
-      return {
-        paints: s.paints ?? [],
-        armies: s.armies ?? [],
-        settings: s.settings ?? {},
-        syncQueue: s.syncQueue ?? [],
-      };
-    }
-  } catch {
-    /* corrupt storage → start fresh */
+let migrated = false;
+async function ready(): Promise<void> {
+  if (!migrated) {
+    await migrateFromLocalStorage();
+    migrated = true;
   }
-  return emptyState();
 }
 
-function save(s: LocalState): void {
-  localStorage.setItem(LS_KEY, JSON.stringify(s));
+async function enqueue(table: SyncQueueItem['table'], recordId: string, op: SyncQueueItem['op']): Promise<void> {
+  await db.syncQueue.put({ id: uid(), table, recordId, op, at: new Date().toISOString() });
 }
 
 /* ---------- paints (inventory) ---------- */
 
 export async function listPaints(): Promise<InventoryPaint[]> {
-  return load().paints;
+  await ready();
+  return db.paints.toArray();
 }
 export async function putPaint(p: InventoryPaint): Promise<void> {
-  const s = load();
-  const i = s.paints.findIndex((x) => x.id === p.id);
-  if (i >= 0) s.paints[i] = p;
-  else s.paints.push(p);
-  s.syncQueue.push({ id: crypto.randomUUID(), table: 'paints', recordId: p.id, op: 'upsert', at: new Date().toISOString() });
-  save(s);
+  await ready();
+  await db.paints.put(p);
+  await enqueue('paints', p.id, 'upsert');
 }
 export async function deletePaint(id: string): Promise<void> {
-  const s = load();
-  s.paints = s.paints.filter((x) => x.id !== id);
-  s.syncQueue.push({ id: crypto.randomUUID(), table: 'paints', recordId: id, op: 'delete', at: new Date().toISOString() });
-  save(s);
+  await ready();
+  await db.paints.delete(id);
+  await enqueue('paints', id, 'delete');
 }
 
 /* ---------- armies ---------- */
 
 export async function listArmies(): Promise<Army[]> {
-  return load().armies;
+  await ready();
+  return db.armies.toArray();
 }
 export async function putArmy(a: Army): Promise<void> {
-  const s = load();
-  const i = s.armies.findIndex((x) => x.id === a.id);
-  if (i >= 0) s.armies[i] = a;
-  else s.armies.push(a);
-  s.syncQueue.push({ id: crypto.randomUUID(), table: 'armies', recordId: a.id, op: 'upsert', at: new Date().toISOString() });
-  save(s);
+  await ready();
+  await db.armies.put(a);
+  await enqueue('armies', a.id, 'upsert');
 }
 export async function deleteArmy(id: string): Promise<void> {
-  const s = load();
-  s.armies = s.armies.filter((x) => x.id !== id);
-  s.syncQueue.push({ id: crypto.randomUUID(), table: 'armies', recordId: id, op: 'delete', at: new Date().toISOString() });
-  save(s);
+  await ready();
+  await db.armies.delete(id);
+  await enqueue('armies', id, 'delete');
 }
 
 /* ---------- settings & sync queue ---------- */
 
 export async function getSetting(key: string): Promise<string | undefined> {
-  return load().settings[key];
+  await ready();
+  return (await db.settings.get(key))?.value;
 }
 export async function setSetting(key: string, value: string): Promise<void> {
-  const s = load();
-  s.settings[key] = value;
-  save(s);
+  await ready();
+  await db.settings.put({ key, value });
 }
 export async function pendingSync(): Promise<SyncQueueItem[]> {
-  return load().syncQueue;
+  await ready();
+  return db.syncQueue.toArray();
+}
+export async function clearSyncQueue(ids: string[]): Promise<void> {
+  await db.syncQueue.bulkDelete(ids);
 }
