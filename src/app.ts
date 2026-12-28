@@ -3,28 +3,31 @@ import { bottomNavHtml, sidebarHtml } from './components/nav';
 import { renderIcons } from './lib/icons';
 import { onRouteChange, parseRoute } from './lib/router';
 import { currentSyncStatus } from './sync/status';
-import { armiesViewHtml } from './views/armiesView';
-import { paintsViewHtml } from './views/paintsView';
-import { settingsViewHtml } from './views/settingsView';
+import { mountArmiesView } from './views/armiesView';
+import { mountPaintsView } from './views/paintsView';
+import { mountSettingsView } from './views/settingsView';
 
-export function renderShell(): void {
+async function render(): Promise<void> {
   const app = document.querySelector<HTMLDivElement>('#app');
   if (!app) return;
   const tab = parseRoute();
-  const view =
-    tab === 'armies' ? armiesViewHtml() : tab === 'settings' ? settingsViewHtml() : paintsViewHtml();
   app.innerHTML = `
     ${headerHtml(currentSyncStatus())}
     <div class="flex">
       ${sidebarHtml(tab)}
-      <main id="view" class="flex-1 p-4 pb-24 md:pb-6 max-w-3xl w-full mx-auto">${view}</main>
+      <main id="view" class="flex-1 p-4 pb-24 md:pb-6 w-full max-w-3xl mx-auto"></main>
     </div>
     ${bottomNavHtml(tab)}
   `;
+  const main = app.querySelector<HTMLElement>('#view');
+  if (!main) return;
+  if (tab === 'armies') await mountArmiesView(main);
+  else if (tab === 'settings') await mountSettingsView(main);
+  else await mountPaintsView(main);
   renderIcons();
 }
 
 export function startApp(): void {
-  renderShell();
-  onRouteChange(renderShell);
+  void render();
+  onRouteChange(() => void render());
 }
