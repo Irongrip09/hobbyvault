@@ -36,7 +36,7 @@ export interface Army {
   name: string;
   faction: string;
   units: Unit[];
-  paintIds: string[]; // InventoryPaint ids needed for this army
+  paintNames: string[]; // catalogue paint names needed for this army
   updatedAt: string;
 }
 
