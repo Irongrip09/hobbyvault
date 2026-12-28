@@ -123,14 +123,19 @@ export async function mountPaintsView(main: HTMLElement): Promise<void> {
       const id = card.dataset.id ?? '';
       const count = card.querySelector<HTMLInputElement>('.inv-count');
       const notes = card.querySelector<HTMLInputElement>('.inv-notes');
-      const commit = async (): Promise<void> => {
-        const item = items.find((p) => p.id === id);
-        if (!item) return;
-        item.count = Math.max(0, Math.floor(Number(count?.value) || 0));
-        item.notes = notes?.value ?? '';
-        item.updatedAt = new Date().toISOString();
-        await putPaint(item);
-        void render();
+      // Serialize read-modify-write so rapid edits can't clobber each other.
+      let chain: Promise<void> = Promise.resolve();
+      const commit = (): Promise<void> => {
+        chain = chain.then(async () => {
+          const item = (await listPaints()).find((p) => p.id === id);
+          if (!item) return;
+          item.count = Math.max(0, Math.floor(Number(count?.value) || 0));
+          item.notes = notes?.value ?? '';
+          item.updatedAt = new Date().toISOString();
+          await putPaint(item);
+          void render();
+        });
+        return chain;
       };
       count?.addEventListener('change', () => void commit());
       notes?.addEventListener('change', () => void commit());

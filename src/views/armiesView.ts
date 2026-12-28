@@ -103,13 +103,18 @@ export async function mountArmiesView(main: HTMLElement): Promise<void> {
     main.querySelectorAll<HTMLElement>('#army-list .card[data-id]').forEach((card) => {
       const id = card.dataset.id ?? '';
       const getArmy = async (): Promise<Army | undefined> => (await listArmies()).find((x) => x.id === id);
-      const save = async (mutate: (a: Army) => void): Promise<void> => {
-        const a = await getArmy();
-        if (!a) return;
-        mutate(a);
-        a.updatedAt = new Date().toISOString();
-        await putArmy(a);
-        void render();
+      // Serialize read-modify-write per card so rapid edits can't clobber each other.
+      let chain: Promise<void> = Promise.resolve();
+      const save = (mutate: (a: Army) => void): Promise<void> => {
+        chain = chain.then(async () => {
+          const a = await getArmy();
+          if (!a) return;
+          mutate(a);
+          a.updatedAt = new Date().toISOString();
+          await putArmy(a);
+          void render();
+        });
+        return chain;
       };
 
       card.querySelector<HTMLInputElement>('.army-name')?.addEventListener('change', (e) =>
