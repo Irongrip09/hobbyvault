@@ -30,12 +30,12 @@ function inventoryHtml(items: InventoryPaint[]): string {
     </div>
     ${
       shown.length === 0
-        ? `<p class="text-muted text-sm">${items.length === 0 ? 'Nothing here yet — add paints from the catalogue below.' : 'No matches.'}</p>`
-        : `<div class="grid gap-2">
+        ? `<p class="text-muted text-sm" id="inv-empty">${items.length === 0 ? 'Nothing here yet — add paints from the catalogue below.' : 'No matches.'}</p>`
+        : `<div class="grid gap-2" id="inv-grid">
       ${shown
         .map(
           (p) => `
-      <div class="card flex items-center gap-3 py-2.5" data-id="${p.id}">
+      <div class="card flex items-center gap-3 py-2.5" data-id="${p.id}" data-name="${esc(p.name)}">
         <span class="swatch !w-6 !h-6" style="background:${esc(p.hex)}" title="${esc(p.hex)}"></span>
         <span class="min-w-0 w-36 shrink-0">
           <span class="block font-medium truncate">${esc(p.name)}</span>
@@ -57,20 +57,12 @@ function inventoryHtml(items: InventoryPaint[]): string {
 
 /* ---------------- catalogue ---------------- */
 
-function filtered(): CataloguePaint[] {
-  const q = query.trim().toLowerCase();
-  return PAINTS.filter(
-    (p) => (typeFilter === 'All' || p.type === typeFilter) && (!q || p.name.toLowerCase().includes(q)),
-  );
-}
-
 function catalogueHtml(ownedNames: Set<string>): string {
-  const list = filtered();
   return `
   <section class="space-y-3 mt-8">
     <div class="flex items-center gap-3">
       <h2 class="font-display text-xl text-gold">Paint Catalogue</h2>
-      <span class="text-muted text-sm ml-auto">${list.length} of ${PAINTS.length}</span>
+      <span class="text-muted text-sm ml-auto" id="catalogue-count">${PAINTS.length} of ${PAINTS.length}</span>
     </div>
     <div class="relative">
       <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted">${icon('search', 'w-4 h-4')}</span>
@@ -78,15 +70,14 @@ function catalogueHtml(ownedNames: Set<string>): string {
     </div>
     <div class="flex gap-1.5 flex-wrap" id="type-filters">
       ${TYPES.map(
-        (t) => `<button class="chip cursor-pointer ${t === typeFilter ? '!border-gold text-gold' : ''}" data-type="${esc(t)}">${esc(t)}</button>`,
+        (t) => `<button class="chip cursor-pointer${t === typeFilter ? ' !border-gold text-gold' : ''}" data-type="${esc(t)}">${esc(t)}</button>`,
       ).join('')}
     </div>
     <div class="grid gap-2 sm:grid-cols-2" id="catalogue-grid">
-      ${list
-        .map((p) => {
-          const owned = ownedNames.has(p.name.toLowerCase());
-          return `
-      <div class="card flex items-center gap-3 py-2.5" data-name="${esc(p.name)}">
+      ${PAINTS.map((p) => {
+        const owned = ownedNames.has(p.name.toLowerCase());
+        return `
+      <div class="card flex items-center gap-3 py-2.5" data-name="${esc(p.name)}" data-type="${esc(p.type)}">
         <span class="swatch !w-6 !h-6" style="background:${esc(p.hex)}" title="${esc(p.hex)}"></span>
         <span class="flex-1 min-w-0">
           <span class="block font-medium truncate">${esc(p.name)}</span>
@@ -97,10 +88,40 @@ function catalogueHtml(ownedNames: Set<string>): string {
           ${icon(owned ? 'check' : 'plus', 'w-4 h-4')}
         </button>
       </div>`;
-        })
-        .join('')}
+      }).join('')}
     </div>
   </section>`;
+}
+
+/* In-place filtering — no re-render while typing (the grid has ~400 cards). */
+function applyCatalogueFilter(main: HTMLElement): void {
+  const q = query.trim().toLowerCase();
+  let shown = 0;
+  main.querySelectorAll<HTMLElement>('#catalogue-grid .card').forEach((card) => {
+    const ok =
+      (typeFilter === 'All' || card.dataset.type === typeFilter) &&
+      (!q || (card.dataset.name ?? '').toLowerCase().includes(q));
+    card.classList.toggle('hidden', !ok);
+    if (ok) shown++;
+  });
+  const count = main.querySelector('#catalogue-count');
+  if (count) count.textContent = `${shown} of ${PAINTS.length}`;
+  main.querySelectorAll<HTMLButtonElement>('#type-filters [data-type]').forEach((b) => {
+    const active = b.dataset.type === typeFilter;
+    b.className = 'chip cursor-pointer' + (active ? ' !border-gold text-gold' : '');
+  });
+}
+
+function applyInventoryFilter(main: HTMLElement): void {
+  const q = invQuery.trim().toLowerCase();
+  let shown = 0;
+  main.querySelectorAll<HTMLElement>('#inv-grid .card').forEach((card) => {
+    const ok = !q || (card.dataset.name ?? '').toLowerCase().includes(q);
+    card.classList.toggle('hidden', !ok);
+    if (ok) shown++;
+  });
+  const empty = main.querySelector('#inv-empty');
+  if (empty) empty.classList.toggle('hidden', shown !== 0 || q === '');
 }
 
 /* ---------------- mount & events ---------------- */
@@ -110,16 +131,18 @@ export async function mountPaintsView(main: HTMLElement): Promise<void> {
     const items = (await listPaints()).sort((a, b) => a.name.localeCompare(b.name));
     const ownedNames = new Set(items.map((p) => p.name.toLowerCase()));
     main.innerHTML = inventoryHtml(items) + catalogueHtml(ownedNames);
+    applyCatalogueFilter(main);
+    applyInventoryFilter(main);
 
-    // inventory search
+    // inventory search — filter in place, keep focus, no re-render
     const invSearch = main.querySelector<HTMLInputElement>('#inv-search');
     invSearch?.addEventListener('input', () => {
       invQuery = invSearch.value;
-      void render();
+      applyInventoryFilter(main);
     });
 
     // inventory edits (count / notes) — save on change
-    main.querySelectorAll<HTMLElement>('.card[data-id]').forEach((card) => {
+    main.querySelectorAll<HTMLElement>('#inv-grid .card[data-id]').forEach((card) => {
       const id = card.dataset.id ?? '';
       const count = card.querySelector<HTMLInputElement>('.inv-count');
       const notes = card.querySelector<HTMLInputElement>('.inv-notes');
@@ -146,21 +169,16 @@ export async function mountPaintsView(main: HTMLElement): Promise<void> {
       });
     });
 
-    // catalogue search + filters + add
+    // catalogue search — filter in place, keep focus, no re-render
     const search = main.querySelector<HTMLInputElement>('#catalogue-search');
     search?.addEventListener('input', () => {
       query = search.value;
-      void render();
-      const again = main.querySelector<HTMLInputElement>('#catalogue-search');
-      if (again) {
-        again.focus();
-        again.setSelectionRange(again.value.length, again.value.length);
-      }
+      applyCatalogueFilter(main);
     });
     main.querySelectorAll<HTMLButtonElement>('#type-filters [data-type]').forEach((b) =>
       b.addEventListener('click', () => {
         typeFilter = b.dataset.type ?? 'All';
-        void render();
+        applyCatalogueFilter(main);
       }),
     );
     main.querySelectorAll<HTMLButtonElement>('[data-action="add-paint"]').forEach((b) =>

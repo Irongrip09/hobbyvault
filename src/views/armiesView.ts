@@ -59,12 +59,12 @@ function armyCardHtml(a: Army, inventory: InventoryPaint[]): string {
         <span class="absolute left-3 top-1/2 -translate-y-1/2 text-muted">${icon('search', 'w-4 h-4')}</span>
         <input class="input !pl-9 paint-search" placeholder="Search catalogue to assign a paint…" value="${esc(paintSearch)}" autocomplete="off" />
       </div>
-      ${q ? `<div class="grid gap-1.5 sm:grid-cols-2" data-role="paint-results">${results.map((p) => `
+      <div class="grid gap-1.5 sm:grid-cols-2${q ? '' : ' hidden'}" data-role="paint-results">${results.map((p) => `
         <button class="card !py-2 flex items-center gap-2 text-left hover:border-gold" data-action="assign-paint" data-name="${esc(p.name)}">
           <span class="swatch" style="background:${esc(p.hex)}"></span>
           <span class="text-sm truncate">${esc(p.name)}</span>
           <span class="chip ml-auto">${esc(p.type)}</span>
-        </button>`).join('') || '<span class="text-muted text-sm">No matches.</span>'}</div>` : ''}
+        </button>`).join('') || '<span class="text-muted text-sm">No matches.</span>'}</div>
     </div>
   </div>`;
 }
@@ -141,19 +141,45 @@ export async function mountArmiesView(main: HTMLElement): Promise<void> {
         void save((a) => { const u: Unit = { id: uid(), name: 'New unit', points: 0 }; a.units.push(u); }),
       );
 
-      const ps = card.querySelector<HTMLInputElement>('.paint-search');
-      ps?.addEventListener('input', () => {
-        paintSearch = ps.value;
-        void render();
-        const again = main.querySelector<HTMLInputElement>(`#army-list .card[data-id="${id}"] .paint-search`);
-        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-      });
-
+      // Paint search updates only this card's results dropdown in place
+      // (no full re-render per keystroke, focus is preserved).
+      const wireResults = (resultsEl: HTMLElement): void => {
+        resultsEl.querySelectorAll<HTMLButtonElement>('[data-action="assign-paint"]').forEach((b) =>
+          b.addEventListener('click', () =>
+            void save((a2) => { const n = b.dataset.name ?? ''; if (!a2.paintNames.includes(n)) a2.paintNames.push(n); }),
+          ),
+        );
+      };
+      const updateResults = async (): Promise<void> => {
+        const a = await getArmy();
+        if (!a) return;
+        const q2 = paintSearch.trim().toLowerCase();
+        const resultsEl = card.querySelector<HTMLElement>('[data-role="paint-results"]');
+        if (!resultsEl) return;
+        const results = PAINTS.filter(
+          (p) => (!q2 || p.name.toLowerCase().includes(q2)) && !a.paintNames.includes(p.name),
+        ).slice(0, 8);
+        resultsEl.classList.toggle('hidden', !q2);
+        resultsEl.innerHTML = q2
+          ? results.map((p) => `
+        <button class="card !py-2 flex items-center gap-2 text-left hover:border-gold" data-action="assign-paint" data-name="${esc(p.name)}">
+          <span class="swatch" style="background:${esc(p.hex)}"></span>
+          <span class="text-sm truncate">${esc(p.name)}</span>
+          <span class="chip ml-auto">${esc(p.type)}</span>
+        </button>`).join('') || '<span class="text-muted text-sm">No matches.</span>'
+          : '';
+        wireResults(resultsEl);
+      };
       card.querySelectorAll<HTMLButtonElement>('[data-action="assign-paint"]').forEach((b) =>
         b.addEventListener('click', () =>
           void save((a) => { const n = b.dataset.name ?? ''; if (!a.paintNames.includes(n)) a.paintNames.push(n); }),
         ),
       );
+      const ps = card.querySelector<HTMLInputElement>('.paint-search');
+      ps?.addEventListener('input', () => {
+        paintSearch = ps.value;
+        void updateResults();
+      });
       card.querySelectorAll<HTMLButtonElement>('[data-action="unassign-paint"]').forEach((b) =>
         b.addEventListener('click', () =>
           void save((a) => { a.paintNames = a.paintNames.filter((n) => n !== b.dataset.name); }),
