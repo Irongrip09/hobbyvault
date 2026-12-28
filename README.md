@@ -47,7 +47,7 @@ src/
   components/         header (sync badge), nav (bottom bar / sidebar)
   views/              paintsView, armiesView, settingsView
   storage/            db.ts (Dexie schema) + store.ts (single access module)
-  sync/               supabase client + sync queue module (step 8)
+  sync/               GitHub data.json sync: config, fetch/push, LWW merge (step 8)
   data/paints.json    vendored Citadel catalogue (offline)
 public/icon.svg       app icon (gold palette on dark)
 tests/e2e.spec.ts     Playwright smoke tests
