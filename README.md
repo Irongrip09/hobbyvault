@@ -2,7 +2,7 @@
 
 An offline-first PWA for your hobby: a **paint catalogue** (395 Citadel paints with real swatch colours), your **paint inventory** (counts, notes), and your **armies** (units, points totals, paints needed with owned/not-owned status). Works on your phone in the garage — installable, fully offline.
 
-Stack: Vite + TypeScript (strict, no `any` in shared modules) + Tailwind CSS v3 + Lucide icons + Dexie/IndexedDB + vite-plugin-pwa. Sync via Supabase (optional, step 8).
+Stack: Vite + TypeScript (strict, no `any` in shared modules) + Tailwind CSS v3 + Lucide icons + Dexie/IndexedDB + vite-plugin-pwa. Optional sync to a private GitHub repo (no login).
 
 ## Local dev
 
@@ -25,7 +25,6 @@ Open the deployed URL in Chrome → menu → **“Add to Home Screen”** (or �
 
 The repo ships `.github/workflows/pages.yml`, so pushing to `main` builds and deploys automatically (Settings → Pages → Source: **GitHub Actions** — that is the default for workflow deployments). The app is served under the repo name, hence `base: '/hobbyvault/'` in `vite.config.ts` — change both if you rename the repo. Live URL: `https://<your-username>.github.io/hobbyvault/`.
 
-If you enable sync (below), add that URL to the Supabase auth redirect allow-list.
 
 ## Sync between phone and PC (private GitHub repo, no login)
 
